@@ -6,3 +6,10 @@
 *.tmp
 *.log
 *~
+
+# Backups locais
+backups/
+
+# Capturas temporárias
+*.png.tmp
+README.md.backup_*

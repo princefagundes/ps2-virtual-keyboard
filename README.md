@@ -1,57 +1,80 @@
 # PS2 Virtual Keyboard
 
-A standalone virtual keyboard developed in C for the PlayStation 2.
+A native virtual Keyboard for the **Sony PlayStation 2**, developed in C using PS2SDK.
 
-The project uses PS2SDK and renders an interactive on-screen keyboard controlled with a DualShock controller.
+An interactive on-screen keyboard featuring a Liquid Glass-inspired visual design, controlled entirely through a DualShock controller.
+
+## Screenshot
+
+<p align="center">
+  <img src="screenshots/virtual-keyboard-ps2.png" alt="PS2 Virtual Keyboard" width="850">
+</p>
 
 ## Features
 
 - 57 virtual keys.
-- Four rows of alphanumeric keys.
-- CAPS, SHIFT, CTRL, ALT, WIN, TAB, SPACE, BKSP and ENTER.
-- Navigation using the D-Pad.
-- Text input displayed on screen.
-- Backspace support.
-- Visual feedback for selected and active keys.
-- 640x448 screen resolution.
+- Complete alphanumeric keyboard layout.
+- CAPS, SHIFT, CTRL, ALT, WIN, TAB, SPACE, BACKSPACE and ENTER.
+- On-screen text input.
+- D-Pad navigation.
+- Visual feedback for selected keys.
+- Liquid Glass-inspired interface.
 - Native PlayStation 2 graphics rendering.
+- 640 × 448 internal screen resolution.
 
 ## Controls
 
-| Controller | Action |
-|------------|--------|
+| DualShock Controller | Action |
+|---|---|
 | D-Pad | Navigate between keys |
 | X | Select a key |
 | O | Delete the last character |
 
 ## Requirements
 
-- PlayStation 2 SDK (PS2SDK)
-- MIPS64R5900 PS2 toolchain
-- GNU Make
+- PlayStation 2 SDK (PS2SDK).
+- MIPS R5900 PS2 toolchain.
+- GNU Make.
 
 ## Build
 
-Compile the project:
+Clone the repository:
 
-    make
+```bash
+git clone YOUR_REPOSITORY_URL
+cd ps2-virtual-keyboard
+```
 
-Force a complete rebuild:
+Compile:
 
-    make clean
-    make -B
+```bash
+make
+```
 
-The generated executable is `teclado-virtual-test.elf`.
+Clean rebuild:
 
-## Current Status
+```bash
+make clean
+make -B
+```
 
-This is an independent virtual keyboard prototype.
+Generated executable: `teclado-virtual-test.elf`.
 
-Text input is currently handled locally on the PS2.
+## Project Status
 
-CTRL, ALT and WIN provide visual state feedback only.
+This is an independent PlayStation 2 virtual keyboard prototype.
+
+Currently implemented:
+- Keyboard rendering.
+- Controller navigation.
+- Key selection.
+- Local text input and deletion.
+- Visual feedback for selected keys.
+
+CTRL, ALT and WIN currently provide visual state feedback only.
+
 Communication with a PC and remote keyboard input are not implemented yet.
 
 ## License
 
-License to be defined.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).

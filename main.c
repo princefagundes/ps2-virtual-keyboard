@@ -38,20 +38,242 @@ static int keyboard_win = 0;
 static int keyboard_selection = 0;
 static int enter_pressed = 0;
 
-static const int row_start[5] = {0, 12, 24, 36, 48};
-static const int row_count[5] = {12, 12, 12, 12, 9};
 
-static const char *key_labels[48] = {
-    "1","2","3","4","5","6","7","8","9","0","-","=",
-    "q","w","e","r","t","y","u","i","o","p","[","]",
-    "a","s","d","f","g","h","j","k","l",";","'","\\",
-    "z","x","c","v","b","n","m",",",".","/","?","@"
-};
+#define MAX_KEYS 110
 
-static const char *special_labels[9] = {
-    "CAPS", "SHIFT", "CTRL", "ALT", "WIN",
-    "TAB", "SPACE", "BKSP", "ENTER"
-};
+#define ACT_CHAR  0
+#define ACT_CAPS  1
+#define ACT_SHIFT 2
+#define ACT_CTRL  3
+#define ACT_ALT   4
+#define ACT_WIN   5
+#define ACT_TAB   6
+#define ACT_SPACE 7
+#define ACT_BKSP  8
+#define ACT_ENTER 9
+#define ACT_NONE  10
+
+typedef struct {
+    int x, y, w, h;
+    const char *label;
+    char normal;
+    char shifted;
+    int action;
+} VirtualKey;
+
+static VirtualKey keys[MAX_KEYS];
+static int key_count = 0;
+static char function_labels[12][4];
+static char qwerty_labels[10][2];
+static char asdf_labels[9][2];
+static char zxcv_labels[7][2];
+
+
+static int add_key(int x, int y, int w, int h,
+                   const char *label, char normal,
+                   char shifted, int action)
+{
+    int i = key_count;
+
+    if (key_count >= MAX_KEYS)
+        return -1;
+
+    keys[i].x = x;
+    keys[i].y = y;
+    keys[i].w = w;
+    keys[i].h = h;
+    keys[i].label = label;
+    keys[i].normal = normal;
+    keys[i].shifted = shifted;
+    keys[i].action = action;
+
+    key_count++;
+    return i;
+}
+
+static void initialize_keyboard_layout(void)
+{
+    int i;
+    int x;
+
+    key_count = 0;
+
+    /* Fileira de funcao. */
+    x = 27;
+    add_key(x, 151, 27, 20, "ESC", 0, 0, ACT_NONE);
+    x += 31;
+
+    for (i = 1; i <= 12; i++) {
+        char *label = function_labels[i - 1];
+
+        label[0] = 'F';
+        if (i >= 10) {
+            label[1] = (char)('0' + i / 10);
+            label[2] = (char)('0' + i % 10);
+            label[3] = '\0';
+        } else {
+            label[1] = (char)('0' + i);
+            label[2] = '\0';
+        }
+
+        add_key(x, 151, 24, 20, label, 0, 0, ACT_NONE);
+        x += 26;
+    }
+
+    /* Numeros e simbolos. */
+    {
+        const char *labels[12] = {
+            "'","1","2","3","4","5","6","7","8","9","0","-"
+        };
+        const char normal[12] = {
+            '\'','1','2','3','4','5','6','7','8','9','0','-'
+        };
+        const char shifted[12] = {
+            '"','!','@','#','$','%','^','&','*','(',')','_'
+        };
+
+        x = 27;
+        for (i = 0; i < 12; i++) {
+            add_key(x, 173, 25, 20, labels[i],
+                    normal[i], shifted[i], ACT_CHAR);
+            x += 28;
+        }
+        add_key(x, 173, 43, 20, "BS", 0, 0, ACT_BKSP);
+    }
+
+    /* Fileira QWERTY. */
+    x = 27;
+    add_key(x, 195, 34, 20, "TAB", 0, 0, ACT_TAB);
+    x += 37;
+
+    {
+        const char *labels = "qwertyuiop";
+        for (i = 0; i < 10; i++) {
+            char ch = labels[i];
+            qwerty_labels[i][0] = ch;
+            qwerty_labels[i][1] = 0;
+            add_key(x, 195, 25, 20, qwerty_labels[i],
+                    ch, (char)(ch - 'a' + 'A'), ACT_CHAR);
+            x += 28;
+        }
+    }
+
+    add_key(x, 195, 25, 20, "[", '[', '{', ACT_CHAR);
+    x += 28;
+    add_key(x, 195, 25, 20, "]", ']', '}', ACT_CHAR);
+    x += 28;
+    add_key(x, 195, 25, 20, "\\", '\\', '|', ACT_CHAR);
+
+    /* Fileira ASDF. */
+    x = 27;
+    add_key(x, 217, 39, 20, "CAPS", 0, 0, ACT_CAPS);
+    x += 42;
+
+    {
+        const char *labels = "asdfghjkl";
+        for (i = 0; i < 9; i++) {
+            char ch = labels[i];
+            asdf_labels[i][0] = ch;
+            asdf_labels[i][1] = 0;
+            add_key(x, 217, 25, 20, asdf_labels[i],
+                    ch, (char)(ch - 'a' + 'A'), ACT_CHAR);
+            x += 28;
+        }
+    }
+
+    add_key(x, 217, 25, 20, ";", ';', ':', ACT_CHAR);
+    x += 28;
+    add_key(x, 217, 25, 20, "'", '\'', '"', ACT_CHAR);
+    x += 28;
+    add_key(x, 217, 40, 20, "ENTER", 0, 0, ACT_ENTER);
+
+    /* Fileira SHIFT. */
+    x = 27;
+    add_key(x, 239, 48, 20, "SHIFT", 0, 0, ACT_SHIFT);
+    x += 51;
+
+    {
+        const char *labels = "zxcvbnm";
+        for (i = 0; i < 7; i++) {
+            char ch = labels[i];
+            zxcv_labels[i][0] = ch;
+            zxcv_labels[i][1] = 0;
+            add_key(x, 239, 25, 20, zxcv_labels[i],
+                    ch, (char)(ch - 'a' + 'A'), ACT_CHAR);
+            x += 28;
+        }
+    }
+
+    add_key(x, 239, 25, 20, ",", ',', '<', ACT_CHAR);
+    x += 28;
+    add_key(x, 239, 25, 20, ".", '.', '>', ACT_CHAR);
+    x += 28;
+    add_key(x, 239, 25, 20, "/", '/', '?', ACT_CHAR);
+    x += 28;
+    add_key(x, 239, 48, 20, "SHIFT", 0, 0, ACT_SHIFT);
+
+    /* Fileira inferior. */
+    x = 27;
+    add_key(x, 261, 34, 20, "CTRL", 0, 0, ACT_CTRL);
+    x += 37;
+    add_key(x, 261, 30, 20, "WIN", 0, 0, ACT_WIN);
+    x += 33;
+    add_key(x, 261, 30, 20, "ALT", 0, 0, ACT_ALT);
+    x += 33;
+    add_key(x, 261, 135, 20, "SPACE", ' ', ' ', ACT_SPACE);
+    x += 138;
+    add_key(x, 261, 30, 20, "ALT", 0, 0, ACT_ALT);
+    x += 33;
+    add_key(x, 261, 30, 20, "MENU", 0, 0, ACT_NONE);
+    x += 33;
+    add_key(x, 261, 34, 20, "CTRL", 0, 0, ACT_CTRL);
+
+    /* Teclas especiais acima do bloco de navegacao. */
+    add_key(430, 151, 29, 20, "PRTSC", 0, 0, ACT_NONE);
+    add_key(462, 151, 29, 20, "SCRLK", 0, 0, ACT_NONE);
+    add_key(494, 151, 29, 20, "PAUSE", 0, 0, ACT_NONE);
+
+    /* Bloco de navegacao. */
+    add_key(430, 173, 29, 20, "INS", 0, 0, ACT_NONE);
+    add_key(462, 173, 29, 20, "HOME", 0, 0, ACT_NONE);
+    add_key(430, 195, 29, 20, "DEL", 0, 0, ACT_BKSP);
+    add_key(462, 195, 29, 20, "END", 0, 0, ACT_NONE);
+    add_key(494, 173, 29, 20, "PGUP", 0, 0, ACT_NONE);
+    add_key(494, 195, 29, 20, "PGDN", 0, 0, ACT_NONE);
+
+    /* Setas direcionais. */
+    add_key(462, 239, 29, 20, "^", 0, 0, ACT_NONE);
+    add_key(430, 261, 29, 20, "<", 0, 0, ACT_NONE);
+    add_key(462, 261, 29, 20, "v", 0, 0, ACT_NONE);
+    add_key(494, 261, 29, 20, ">", 0, 0, ACT_NONE);
+
+    /* Teclado numerico. */
+    add_key(526, 173, 22, 20, "NUM", 0, 0, ACT_NONE);
+    add_key(551, 173, 22, 20, "/", '/', '/', ACT_CHAR);
+    add_key(576, 173, 22, 20, "*", '*', '*', ACT_CHAR);
+    add_key(601, 173, 22, 20, "-", '-', '-', ACT_CHAR);
+
+    add_key(526, 195, 22, 20, "7", '7', '7', ACT_CHAR);
+    add_key(551, 195, 22, 20, "8", '8', '8', ACT_CHAR);
+    add_key(576, 195, 22, 20, "9", '9', '9', ACT_CHAR);
+    add_key(601, 195, 22, 46, "+", '+', '+', ACT_CHAR);
+
+    add_key(526, 217, 22, 20, "4", '4', '4', ACT_CHAR);
+    add_key(551, 217, 22, 20, "5", '5', '5', ACT_CHAR);
+    add_key(576, 217, 22, 20, "6", '6', '6', ACT_CHAR);
+
+    add_key(526, 239, 22, 20, "1", '1', '1', ACT_CHAR);
+    add_key(551, 239, 22, 20, "2", '2', '2', ACT_CHAR);
+    add_key(576, 239, 22, 20, "3", '3', '3', ACT_CHAR);
+    add_key(601, 239, 22, 46, "ENT", 0, 0, ACT_ENTER);
+
+    add_key(526, 261, 47, 20, "0", '0', '0', ACT_CHAR);
+    add_key(576, 261, 22, 20, ".", '.', '.', ACT_CHAR);
+
+    /* Desce o teclado inteiro sem alterar o espacamento das teclas. */
+    for (i = 0; i < key_count; i++)
+        keys[i].y += 110;
+}
 
 static qword_t *keyboard_print_small_text(
     qword_t *q, const char *text, int x, int y,
@@ -389,89 +611,142 @@ static void append_char(char ch)
     typed_text[text_length] = '\0';
 }
 
+
 static void press_key(int index)
 {
-    if (index < 48) {
-        char ch = key_labels[index][0];
+    VirtualKey *key;
 
-        if (ch >= 'a' && ch <= 'z' &&
-            (keyboard_caps ^ keyboard_shift))
-            ch = (char)(ch - 'a' + 'A');
-
-        if (keyboard_shift) keyboard_shift = 0;
-        append_char(ch);
+    if (index < 0 || index >= key_count)
         return;
-    }
 
-    switch (index) {
-        case 48:
-            keyboard_caps = !keyboard_caps;
-            break;
+    key = &keys[index];
 
-        case 49:
-            keyboard_shift = !keyboard_shift;
-            break;
+    switch (key->action) {
+        case ACT_CHAR:
+            {
+                char ch = key->normal;
 
-        case 50:
-            keyboard_ctrl = !keyboard_ctrl;
-            break;
+                if (keyboard_shift && key->shifted)
+                    ch = key->shifted;
+                else if (ch >= 'a' && ch <= 'z' &&
+                         keyboard_caps)
+                    ch = (char)(ch - 'a' + 'A');
 
-        case 51:
-            keyboard_alt = !keyboard_alt;
-            break;
-
-        case 52:
-            keyboard_win = !keyboard_win;
-            break;
-
-        case 53:
-            append_char(' ');
-            append_char(' ');
-            append_char(' ');
-            append_char(' ');
-            break;
-
-        case 54:
-            append_char(' ');
-            if (keyboard_shift) keyboard_shift = 0;
-            break;
-
-        case 55:
-            if (text_length > 0) {
-                typed_text[--text_length] = '\0';
+                append_char(ch);
+                if (keyboard_shift)
+                    keyboard_shift = 0;
             }
             break;
 
-        case 56:
+        case ACT_CAPS:
+            keyboard_caps = !keyboard_caps;
+            break;
+
+        case ACT_SHIFT:
+            keyboard_shift = !keyboard_shift;
+            break;
+
+        case ACT_CTRL:
+            keyboard_ctrl = !keyboard_ctrl;
+            break;
+
+        case ACT_ALT:
+            keyboard_alt = !keyboard_alt;
+            break;
+
+        case ACT_WIN:
+            keyboard_win = !keyboard_win;
+            break;
+
+        case ACT_TAB:
+            append_char(' ');
+            append_char(' ');
+            append_char(' ');
+            append_char(' ');
+            break;
+
+        case ACT_SPACE:
+            append_char(' ');
+            if (keyboard_shift)
+                keyboard_shift = 0;
+            break;
+
+        case ACT_BKSP:
+            if (text_length > 0)
+                typed_text[--text_length] = '\0';
+            break;
+
+        case ACT_ENTER:
             enter_pressed = 1;
+            break;
+
+        default:
             break;
     }
 }
 
 static void move_selection(int dx, int dy)
 {
-    int row, col, new_row, new_col;
+    int i;
+    int current_x;
+    int current_y;
+    int best = -1;
+    int best_score = 0x7fffffff;
 
-    for (row = 0; row < 5; row++) {
-        if (keyboard_selection >= row_start[row] &&
-            keyboard_selection < row_start[row] + row_count[row])
-            break;
+    if (keyboard_selection < 0 ||
+        keyboard_selection >= key_count)
+        return;
+
+    current_x = keys[keyboard_selection].x +
+                keys[keyboard_selection].w / 2;
+    current_y = keys[keyboard_selection].y;
+
+    for (i = 0; i < key_count; i++) {
+        int cx, cy;
+        int primary, secondary;
+        int score;
+
+        if (i == keyboard_selection)
+            continue;
+
+        cx = keys[i].x + keys[i].w / 2;
+        cy = keys[i].y;
+
+        if (dx != 0) {
+            /* Esquerda e direita: somente na mesma fileira. */
+            if (cy != current_y)
+                continue;
+
+            if (dx < 0 && cx >= current_x)
+                continue;
+
+            if (dx > 0 && cx <= current_x)
+                continue;
+
+            primary = abs(cx - current_x);
+            score = primary;
+        } else {
+            /* Cima e baixo: procura a fileira vizinha. */
+            if (dy < 0 && cy >= current_y)
+                continue;
+
+            if (dy > 0 && cy <= current_y)
+                continue;
+
+            primary = abs(cy - current_y);
+            secondary = abs(cx - current_x);
+
+            score = primary * 1000 + secondary;
+        }
+
+        if (score < best_score) {
+            best_score = score;
+            best = i;
+        }
     }
 
-    if (row >= 5) return;
-
-    col = keyboard_selection - row_start[row];
-    new_row = row + dy;
-
-    if (new_row < 0) new_row = 0;
-    if (new_row > 4) new_row = 4;
-
-    new_col = col + dx;
-    if (new_col < 0) new_col = 0;
-    if (new_col >= row_count[new_row])
-        new_col = row_count[new_row] - 1;
-
-    keyboard_selection = row_start[new_row] + new_col;
+    if (best >= 0)
+        keyboard_selection = best;
 }
 
 static qword_t *draw_panel(qword_t *q, int x, int y,
@@ -493,57 +768,37 @@ static qword_t *draw_panel(qword_t *q, int x, int y,
 
 
 static qword_t *draw_keyboard_panel(qword_t *q, int x, int y,
-                                    int w, int h)
+                                   int w, int h)
 {
-    static const int outer_inset[12] = {
+    static const int corner_inset[12] = {
         12, 8, 7, 6, 5, 4, 3, 3, 2, 1, 1, 0
-    };
-
-    static const int inner_inset[10] = {
-        10, 6, 5, 4, 3, 2, 2, 1, 1, 0
     };
 
     int row;
     int inset;
 
-    /* Moldura externa com cantos arredondados. */
-    for (row = 0; row < h; row++) {
+    /* Linha branca superior e inferior. */
+    q = draw_clear(q, 0, x + 12, y, w - 24, 1,
+                   225, 240, 255);
+
+    q = draw_clear(q, 0, x + 12, y + h - 1, w - 24, 1,
+                   225, 240, 255);
+
+    /* Laterais com cantos arredondados. */
+    for (row = 1; row < h - 1; row++) {
         inset = 0;
 
         if (row < 12)
-            inset = outer_inset[row];
+            inset = corner_inset[row];
         else if (row >= h - 12)
-            inset = outer_inset[h - 1 - row];
+            inset = corner_inset[h - 1 - row];
 
-        q = draw_clear(q, 0, x + inset, y + row,
-                       w - inset * 2, 1, 10, 27, 46);
+        q = draw_clear(q, 0, x + inset, y + row, 1, 1,
+                       225, 240, 255);
+
+        q = draw_clear(q, 0, x + w - inset - 1, y + row, 1, 1,
+                       225, 240, 255);
     }
-
-    /* Interior também arredondado, sem cobrir os cantos. */
-    for (row = 0; row < h - 4; row++) {
-        inset = 0;
-
-        if (row < 10)
-            inset = inner_inset[row];
-        else if (row >= h - 14)
-            inset = inner_inset[h - 5 - row];
-
-        q = draw_clear(q, 0, x + 2 + inset, y + 2 + row,
-                       w - 4 - inset * 2, 1, 17, 43, 66);
-    }
-
-    /* Reflexos e detalhes da moldura. */
-    q = draw_clear(q, 0, x + 12, y + 5, w - 24, 2,
-                   86, 160, 194);
-
-    q = draw_clear(q, 0, x + 12, y + h - 7, w - 24, 1,
-                   50, 102, 137);
-
-    q = draw_clear(q, 0, x + 3, y + 12, 1, h - 24,
-                   74, 133, 166);
-
-    q = draw_clear(q, 0, x + w - 4, y + 12, 1, h - 24,
-                   38, 86, 120);
 
     return q;
 }
@@ -588,105 +843,132 @@ static qword_t *draw_key(qword_t *q, int x, int y,
     q = draw_clear(q, 0, x + 2, y + h - 2, w - 4, 1, r, g, b);
     q = draw_clear(q, 0, x + 4, y + h - 1, w - 8, 1, r, g, b);
 
-    if (label_width > w - 4)
-        tx = x + 2;
+    /*
+     * Legendas compactas em duas linhas para as teclas especiais.
+     * Mantem a fonte original e centraliza cada linha.
+     */
+    if (strcmp(label, "PRTSC") == 0) {
+        q = keyboard_print_small_text(
+            q, "PRT", x + (w - 18) / 2, y + 3, 255, 255, 255
+        );
+        q = keyboard_print_small_text(
+            q, "SYS", x + (w - 18) / 2, y + 11, 255, 255, 255
+        );
+    } else if (strcmp(label, "SCRLK") == 0) {
+        q = keyboard_print_small_text(
+            q, "SCR", x + (w - 18) / 2, y + 3, 255, 255, 255
+        );
+        q = keyboard_print_small_text(
+            q, "LCK", x + (w - 18) / 2, y + 11, 255, 255, 255
+        );
+    } else if (strcmp(label, "PAUSE") == 0) {
+        q = keyboard_print_small_text(
+            q, "PAU", x + (w - 18) / 2, y + 3, 255, 255, 255
+        );
+        q = keyboard_print_small_text(
+            q, "BRK", x + (w - 18) / 2, y + 11, 255, 255, 255
+        );
+    } else {
+        if (label_width > w - 4)
+            tx = x + 2;
 
-    q = keyboard_print_small_text(
-        q, label, tx, ty, 255, 255, 255
-    );
+        q = keyboard_print_small_text(
+            q, label, tx, ty, 255, 255, 255
+        );
+    }
 
     return q;
 }
 
+
 static void draw_screen(void)
 {
     qword_t *q = packet->data;
-    int i, row, col;
+    int i;
 
     q = draw_setup_environment(q, 0, &frame, &z);
 
     q = draw_clear(q, 0, 0, 0, SCREEN_W, SCREEN_H,
                    5, 13, 25);
 
-    /* Brilho ambiental de fundo. */
-    q = draw_clear(q, 0, 0, 0, SCREEN_W, 3, 17, 67, 91);
+    /* Brilho ambiental. */
+    q = draw_clear(q, 0, 0, 0, SCREEN_W, 3,
+                   17, 67, 91);
     q = draw_clear(q, 0, 0, SCREEN_H - 3, SCREEN_W, 3,
                    12, 45, 68);
 
     /* Cabecalho. */
     q = keyboard_print_small_text(q, "VIRTUAL KEYBOARD",
-                                  30, 22, 180, 225, 245);
-    q = keyboard_print_small_text(q, "PS2 GAME STREAM",
-                                  30, 36, 92, 166, 196);
+                                  25, 15, 180, 225, 245);
 
-    /* Area de texto. */
-    q = draw_panel(q, 24, 62, 592, 158);
+    /* Area compacta de texto. */
+    q = draw_panel(q, 24, 46, 592, 145);
     q = keyboard_print_small_text(q, "TEXTO DIGITADO",
-                                  42, 78, 117, 202, 229);
+                                  40, 68, 117, 202, 229);
 
-    q = draw_clear(q, 0, 40, 96, 560, 2,
+    q = draw_clear(q, 0, 39, 76, 562, 1,
                    47, 105, 137);
 
     if (text_length > 0)
         q = keyboard_print_small_text(q, typed_text,
-                                      44, 116, 239, 246, 255);
+                                      41, 91, 239, 246, 255);
     else
         q = keyboard_print_small_text(q, "PRESSIONE X PARA DIGITAR",
-                                      44, 116, 105, 143, 164);
+                                      41, 91, 105, 143, 164);
 
     if (enter_pressed)
-        q = keyboard_print_small_text(q, "ENTER PRESSIONADO",
-                                      44, 145, 80, 220, 170);
+        q = keyboard_print_small_text(q, "ENTER",
+                                      530, 53, 80, 220, 170);
 
-    /* Teclado de vidro. */
-    q = draw_keyboard_panel(q, 24, 232, 592, 190);
-    q = keyboard_print_small_text(q, "TECLADO",
-                                  40, 240, 117, 202, 229);
+    /* Grande painel Liquid Glass. */
+    q = draw_keyboard_panel(q, 20, 240, 610, 174);
 
-    for (row = 0; row < 4; row++) {
-        int y = 257 + row * 29;
+    q = keyboard_print_small_text(q, "TECLADO COMPLETO",
+                                  29, 244, 117, 202, 229);
 
-        for (col = 0; col < 12; col++) {
-            int index = row_start[row] + col;
-            int x = 43 + col * 46;
-            char label[2];
 
-            label[0] = key_labels[index][0];
-            label[1] = '\0';
+    /* Desenho de todas as teclas. */
+    for (i = 0; i < key_count; i++) {
+        const char *label = keys[i].label;
+        char display[8];
+        int active = 0;
 
-            if (label[0] >= 'a' && label[0] <= 'z' &&
-                (keyboard_caps ^ keyboard_shift))
-                label[0] = (char)(label[0] - 'a' + 'A');
-
-            q = draw_key(q, x, y, 42, 23, label,
-                         keyboard_selection == index, 0);
+        if (keys[i].action == ACT_CHAR &&
+            keys[i].normal >= 'a' &&
+            keys[i].normal <= 'z' &&
+            (keyboard_caps ^ keyboard_shift)) {
+            display[0] =
+                (char)(keys[i].normal - 'a' + 'A');
+            display[1] = '\0';
+            label = display;
         }
+
+        if (keys[i].action == ACT_CAPS)
+            active = keyboard_caps;
+        else if (keys[i].action == ACT_SHIFT)
+            active = keyboard_shift;
+        else if (keys[i].action == ACT_CTRL)
+            active = keyboard_ctrl;
+        else if (keys[i].action == ACT_ALT)
+            active = keyboard_alt;
+        else if (keys[i].action == ACT_WIN)
+            active = keyboard_win;
+
+        q = draw_key(q,
+                     keys[i].x, keys[i].y,
+                     keys[i].w, keys[i].h,
+                     label,
+                     keyboard_selection == i,
+                     active);
     }
 
-    /* Fileira de nove teclas especiais. */
-    {
-        for (i = 0; i < 9; i++) {
-            int index = 48 + i;
-            int x = 34 + i * 64;
-            int active =
-                (i == 0 && keyboard_caps) ||
-                (i == 1 && keyboard_shift) ||
-                (i == 2 && keyboard_ctrl) ||
-                (i == 3 && keyboard_alt) ||
-                (i == 4 && keyboard_win);
-
-            q = draw_key(q, x, 376, 62, 27,
-                         special_labels[i],
-                         keyboard_selection == index, active);
-        }
-    }
-
+    /* Rodape. */
     q = keyboard_print_small_text(q, "DIRECIONAL: MOVER",
-                                  34, 429, 100, 165, 190);
+                                  29, 429, 100, 165, 190);
     q = keyboard_print_small_text(q, "X: SELECIONAR",
                                   260, 429, 100, 210, 235);
     q = keyboard_print_small_text(q, "O: APAGAR",
-                                  470, 429, 100, 165, 190);
+                                  490, 429, 100, 165, 190);
 
     q = draw_finish(q);
 
@@ -717,6 +999,7 @@ int main(void)
     }
 
     typed_text[0] = '\0';
+    initialize_keyboard_layout();
 
     while (1) {
         int state = padGetState(PAD_PORT, PAD_SLOT);
